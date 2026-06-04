@@ -1,0 +1,19 @@
+{
+  "name": "portal-convalidaciones-uma",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "build:render": "pnpm --filter @uma/api exec prisma generate && pnpm --filter @uma/web build",
+    "start:render": "pnpm --filter @uma/api exec prisma migrate deploy && pm2-runtime ecosystem.config.cjs",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "prisma:migrate": "pnpm --filter @uma/api prisma:migrate",
+    "prisma:seed": "pnpm --filter @uma/api prisma:seed"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.5"
+  },
+  "packageManager": "pnpm@9.1.0"
+}

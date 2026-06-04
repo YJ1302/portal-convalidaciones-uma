@@ -1,0 +1,43 @@
+# ─── Render Staging Dockerfile ────────────────────────────────────────────────
+# Runs API server + pg-boss worker in one container via pm2-runtime.
+# Serves the built Vite frontend as static files from the same Express app.
+FROM node:22-alpine
+
+# Install pnpm + pm2 globally
+RUN corepack enable && corepack prepare pnpm@9.1.0 --activate
+RUN npm install -g pm2
+
+WORKDIR /app
+
+# ── Copy workspace manifests first (for layer caching) ───────────────────────
+COPY pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml      ./
+COPY package.json        ./
+COPY tsconfig.base.json  ./
+
+# Copy package manifests only (before source, for cache)
+COPY packages/shared/package.json ./packages/shared/
+COPY apps/api/package.json        ./apps/api/
+COPY apps/web/package.json        ./apps/web/
+
+# ── Install all dependencies ──────────────────────────────────────────────────
+RUN pnpm install --frozen-lockfile
+
+# ── Copy full source ──────────────────────────────────────────────────────────
+COPY packages/ ./packages/
+COPY apps/     ./apps/
+
+# ── Generate Prisma client ────────────────────────────────────────────────────
+RUN pnpm --filter @uma/api exec prisma generate
+
+# ── Build Vite frontend (VITE_API_URL="" → same-origin relative URLs) ─────────
+RUN pnpm --filter @uma/web build
+
+# ── Copy pm2 ecosystem config ─────────────────────────────────────────────────
+COPY ecosystem.config.cjs ./
+
+# Render dynamically assigns PORT (default 10000)
+EXPOSE 10000
+
+# Default CMD — overridden by render.yaml dockerCommand to run migrations first
+CMD ["pm2-runtime", "ecosystem.config.cjs"]

@@ -1,0 +1,14 @@
+ALTER TABLE "ConvalidationRequest" ADD COLUMN "requestedDocTypes" TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE "ConvalidationRequest" ADD COLUMN "subsanacionNote" TEXT;
+ALTER TABLE "RequestDocument" ADD COLUMN "originalName" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "RequestDocument" ADD COLUMN "mimeType" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "RequestDocument" ADD COLUMN "sizeBytes" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "RequestDocument" ADD COLUMN "uploadedByPublic" BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE "Template" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "kind" TEXT NOT NULL UNIQUE,
+  "title" TEXT NOT NULL,
+  "content" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

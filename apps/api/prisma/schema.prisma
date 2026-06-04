@@ -1,0 +1,209 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CONVENIOS
+  ADMISION
+  EP
+  DECANATURA
+  OSAR
+  ADMIN
+}
+
+enum RequestType {
+  FOREIGN_MOBILITY
+  EXTERNAL_TRANSFER
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role
+  createdAt    DateTime @default(now())
+
+  requests      ConvalidationRequest[] @relation("CreatedBy")
+  uploadedDocs  RequestDocument[]
+  events        RequestEvent[]
+  equivalencies RequestEquivalency[]
+}
+
+model ConvalidationRequest {
+  id                String      @id @default(cuid())
+  requestType       RequestType
+  status            String      @default("CREATED")
+  assignedRole      Role?
+  createdByUserId   String
+  studentDni        String
+  studentEmail      String?
+  trackingCode      String      @unique
+  slaDueAt          DateTime?
+  slaStage          String?
+  slaBreached       Boolean     @default(false)
+  requestedDocTypes String[]  @default([])
+  subsanacionNote   String?
+  paymentPendingAt  DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  createdBy User              @relation("CreatedBy", fields: [createdByUserId], references: [id])
+  documents RequestDocument[]
+  events    RequestEvent[]
+}
+
+model RequestDocument {
+  id               String    @id @default(cuid())
+  requestId        String
+  docType          String
+  filePath         String
+  originalName     String
+  mimeType         String
+  sizeBytes        Int
+  uploadedByUserId    String?
+  uploadedByPublic    Boolean   @default(false)
+  sourceUrl           String?
+  discoveredAt        DateTime?
+  fetchFinalUrl       String?
+  isOfficial          Boolean   @default(false)
+  qualityLabel        String?
+  verifiedForMatching Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+
+  request       ConvalidationRequest  @relation(fields: [requestId], references: [id])
+  uploadedBy    User?                 @relation(fields: [uploadedByUserId], references: [id])
+  extractions   DocumentExtraction[]
+  equivalencies RequestEquivalency[]
+  convalidationSuggestions ConvalidationSuggestion[]
+}
+
+model DocumentExtraction {
+  id            String   @id @default(cuid())
+  requestId     String
+  documentId    String
+  extractedText String
+  extractedJson Json
+  createdAt     DateTime @default(now())
+
+  document RequestDocument @relation(fields: [documentId], references: [id])
+
+  @@unique([documentId])
+}
+
+model RequestEvent {
+  id          String   @id @default(cuid())
+  requestId   String
+  actorUserId String?
+  eventType   String
+  fromStatus  String?
+  toStatus    String?
+  note        String?
+  createdAt   DateTime @default(now())
+
+  request ConvalidationRequest @relation(fields: [requestId], references: [id])
+  actor   User?                @relation(fields: [actorUserId], references: [id])
+}
+
+model Otp {
+  id           String    @id @default(cuid())
+  trackingCode String
+  dni          String
+  otpHash      String
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
+}
+
+model Template {
+  id        String   @id @default(cuid())
+  kind      String   @unique
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model UmaSyllabus {
+  id            String   @id @default(cuid())
+  filePath      String
+  originalName  String
+  mimeType      String
+  sizeBytes     Int
+  source        String   @default("LOCAL_FOLDER")
+  importedAt    DateTime @default(now())
+  extractedText String   @default("")
+  extractedJson Json     @default("{}")
+  hash          String   @unique
+  program       String?
+  semester      String?
+
+  equivalencies         RequestEquivalency[]
+  embeddingChunks       EmbeddingChunk[]
+  convalidationSuggestions ConvalidationSuggestion[]
+}
+
+model EmbeddingChunk {
+  id            String                      @id @default(cuid())
+  umaSyllabusId String
+  chunkIndex    Int
+  chunkText     String
+  embedding     Unsupported("vector(768)")?
+  createdAt     DateTime                    @default(now())
+
+  umaSyllabus UmaSyllabus @relation(fields: [umaSyllabusId], references: [id], onDelete: Cascade)
+
+  @@index([umaSyllabusId])
+}
+
+model RequestEquivalency {
+  id                 String   @id @default(cuid())
+  requestId          String
+  externalDocumentId String
+  umaSyllabusId      String
+  score              Float
+  chosenByUserId     String
+  createdAt          DateTime @default(now())
+
+  umaSyllabus      UmaSyllabus     @relation(fields: [umaSyllabusId], references: [id])
+  chosenBy         User            @relation(fields: [chosenByUserId], references: [id])
+  externalDocument RequestDocument @relation(fields: [externalDocumentId], references: [id])
+}
+
+model AgentRun {
+  id            String   @id @default(cuid())
+  kind          String   // UMA_IMPORT | UMA_INDEX | DOC_EXTRACT | CONVALIDATION_ANALYZE
+  status        String   @default("RUNNING") // RUNNING | DONE | FAILED | STOPPED
+  totalFound    Int      @default(0)
+  processed     Int      @default(0)
+  imported      Int      @default(0)
+  skipped       Int      @default(0)
+  chunksCreated Int      @default(0)
+  startedAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  lastError     String?
+  meta          Json?
+
+  @@index([kind, status])
+}
+
+model ConvalidationSuggestion {
+  id                 String   @id @default(cuid())
+  requestId          String
+  externalDocumentId String
+  umaSyllabusId      String
+  score              Float
+  payloadJson        Json
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  umaSyllabus      UmaSyllabus     @relation(fields: [umaSyllabusId], references: [id])
+  externalDocument RequestDocument @relation(fields: [externalDocumentId], references: [id])
+
+  @@unique([requestId, externalDocumentId, umaSyllabusId])
+}

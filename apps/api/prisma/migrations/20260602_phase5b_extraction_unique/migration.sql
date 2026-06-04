@@ -1,0 +1,1 @@
+ALTER TABLE "DocumentExtraction" ADD CONSTRAINT "DocumentExtraction_documentId_key" UNIQUE ("documentId");

@@ -1,0 +1,58 @@
+# ─── Render Blueprint ─────────────────────────────────────────────────────────
+# Creates one managed PostgreSQL + one Docker web service (API + worker combined).
+# Deploy: connect this repo in Render dashboard → "New Blueprint".
+
+databases:
+  - name: convalidaciones-db
+    databaseName: convalidaciones
+    user: postgres
+    plan: free          # upgrade to starter ($7/mo) for persistence beyond 90 days
+    region: oregon
+    ipAllowList: []     # allow connections from all Render services
+
+services:
+  - type: web
+    name: portal-convalidaciones-uma
+    env: docker
+    dockerfilePath: ./Dockerfile.render
+    plan: free          # 512 MB RAM; upgrade if you need more
+    region: oregon
+    healthCheckPath: /health
+
+    # Run migrations then start pm2 (overrides Dockerfile CMD)
+    dockerCommand: >-
+      sh -c "
+      echo '[start] running prisma migrate deploy...' &&
+      pnpm --filter @uma/api exec prisma migrate deploy &&
+      echo '[start] starting pm2...' &&
+      exec pm2-runtime ecosystem.config.cjs
+      "
+
+    envVars:
+      # Automatically injected from the managed database above
+      - key: DATABASE_URL
+        fromDatabase:
+          name: convalidaciones-db
+          property: connectionString
+
+      # Render injects PORT automatically; we just declare it for documentation
+      - key: PORT
+        value: 10000
+
+      - key: NODE_ENV
+        value: production
+
+      # Generate a random secret on first deploy — Render keeps it stable
+      - key: SESSION_SECRET
+        generateValue: true
+
+      # AI features disabled on staging (no Ollama instance)
+      # Set to "true" and add OLLAMA_URL if you bring an Ollama service
+      - key: AI_ENABLED
+        value: "false"
+
+      # Set this AFTER first deploy to your actual Render URL, e.g.:
+      #   https://portal-convalidaciones-uma.onrender.com
+      # Leave empty for now — same-origin so CORS is not needed in prod
+      - key: WEB_ORIGIN
+        value: ""
